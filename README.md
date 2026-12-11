@@ -7,7 +7,7 @@ TriTagger runs up to three FP32 image taggers and returns one comma-separated `S
 From the ComfyUI root, using the same Python interpreter as ComfyUI:
 
 ```sh
-git clone https://github.com/endman100/ComfyUI-TriTagger.git custom_nodes/ComfyUI-TriTagger
+git clone https://github.com/gazai-io/ComfyUI-TriTagger.git custom_nodes/ComfyUI-TriTagger
 python -m pip install -r custom_nodes/ComfyUI-TriTagger/requirements.txt
 python -m pip install "onnxruntime-gpu>=1.21"
 ```
@@ -22,7 +22,7 @@ The GPU wheel also supports CPU mode. For a CPU-only installation, install `onnx
 | [EVA02 2026 Canary](https://huggingface.co/Misaka41Z/wd-eva02-tagger-2026-canary-onnx-v2) · 0.6094 | `wd-eva02-tagger-2026-canary-onnx-v2/` | `model.onnx`, `selected_tags.csv` |
 | [WD EVA02-L v3](https://huggingface.co/SmilingWolf/wd-eva02-large-tagger-v3) · 0.35 | `wd-eva02-large-tagger-v3/` | `model.onnx`, `selected_tags.csv` |
 
-Canary and WD download missing files from pinned Hugging Face revisions on first use. You can also place the model files in these directories yourself. Only the enabled models are opened or downloaded. Sessions stay available for subsequent executions on the same device and GPU index until ComfyUI exits.
+TriTagger checks the configured `taggers` folders, with mounted Hugging Face snapshots after local folders and volumes. Missing files are fetched from the [Gazai model collection](https://huggingface.co/Gazai-ai/Gen-Image-Model-Collection) into the Hugging Face cache. Public downloads work without authentication. Set `HF_TOKEN` if authentication is needed. Files absent from the collection use the pinned upstream repositories when available. Only the enabled models are opened or downloaded. Sessions stay available for subsequent executions on the same device and GPU index until ComfyUI exits.
 
 ### Export PixAI once
 

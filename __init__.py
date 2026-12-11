@@ -1,8 +1,10 @@
 from collections import Counter
 from math import sqrt
+from os import getenv
 from pathlib import Path
 from threading import Lock
 
+MODEL_COLLECTION = "Gazai-ai/Gen-Image-Model-Collection"
 MODELS = {
     "pixai": ("pixai-labs/pixai-tagger-v1.0", "9fe10addf9326e292da8a85a98ea74cd91b41771", 0.17),
     "canary": ("Misaka41Z/wd-eva02-tagger-2026-canary-onnx-v2", "0a86acfa093b33b8818667820e52fc5eccf27ff8", 0.6094),
@@ -12,22 +14,43 @@ SESSIONS = {}
 SESSION_LOCK = Lock()
 
 
-def _model_file(name, filename, download=True):
+def _download_model_file(repo, filename, revision):
+    from huggingface_hub import hf_hub_download
+    from huggingface_hub.utils import EntryNotFoundError
+
+    try:
+        return Path(hf_hub_download(
+            repo, filename, revision=revision, endpoint="https://huggingface.co",
+            token=getenv("HF_TOKEN") or False,
+        ))
+    except EntryNotFoundError:
+        return None
+    except Exception as error:
+        raise RuntimeError(f"TriTagger could not download {filename} from {repo} ({type(error).__name__}).") from None
+
+
+def _model_file(name, filename):
     import folder_paths
 
     folder_paths.add_model_folder_path("taggers", str(Path(folder_paths.models_dir) / "taggers"))
     repo, revision, _ = MODELS[name]
-    relative = str(Path(repo.rsplit("/", 1)[1]) / filename)
-    existing = folder_paths.get_full_path("taggers", relative)
-    if existing:
-        return Path(existing)
-    target = Path(folder_paths.get_folder_paths("taggers")[0]) / relative
-    if not download:
-        raise FileNotFoundError(f"TriTagger needs {target}. See the PixAI export step in the README.")
+    relative = Path(repo.rsplit("/", 1)[1]) / filename
+    roots = map(Path, folder_paths.get_folder_paths("taggers"))
+    # The RunPod worker registers its HF snapshots before the volume.
+    for root in sorted(roots, key=lambda path: path.parent.name == "snapshots"):
+        candidate = root / relative
+        if candidate.is_file():
+            return candidate
 
-    from huggingface_hub import hf_hub_download
-
-    return Path(hf_hub_download(repo, filename, revision=revision, local_dir=target.parent))
+    downloaded = _download_model_file(MODEL_COLLECTION, relative.as_posix(), "main")
+    if downloaded is not None:
+        return downloaded
+    if filename == "official-fp32-1008.onnx":
+        raise FileNotFoundError(f"TriTagger needs {relative}. See the PixAI export step in the README.")
+    downloaded = _download_model_file(repo, filename, revision)
+    if downloaded is None:
+        raise FileNotFoundError(f"TriTagger needs {relative}.")
+    return downloaded
 
 
 def _load_session(name, device, gpu_index):
@@ -53,7 +76,7 @@ def _load_session(name, device, gpu_index):
         }))
 
     if name == "pixai":
-        model = _model_file(name, "official-fp32-1008.onnx", download=False)
+        model = _model_file(name, "official-fp32-1008.onnx")
         config = json.loads(_model_file(name, "config.json").read_text(encoding="utf-8"))
         labels = config["tags"]
         general = set(range(dict(config["tags_split"])["general"]))
